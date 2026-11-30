@@ -1,62 +1,71 @@
+#define _POSIX_C_SOURCE 200809L
+
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
-#include <sys/socket.h> // Cung cap API lap trinh Socket Linux
-#include <netinet/in.h> // Cung cap dinh nghia IPPROTO_TCP
-#include <unistd.h> // Cung cap ham close()
+#include <signal.h>
+#include <unistd.h>
 
 #include "protocol.h"
+#include "database.h"
+#include "network/tcp_server.h"
 
-int main(void) {
-    printf("Server Starting...\n");
+#define DEFAULT_DB_PATH "database/app.db"
 
-    /*
-        AF_INET: IPv4
-        SOCK_STEAM: socket dang luong byte co ket noi
-        SOCK_DGRAM: socket dang datagram   khong ket noi mac dinh
-        IPPROTO_TCP: TCP
-        IPPROTO_UDP: UDP
-        server_fd: file descriptor dai dien cho socket
-    */
-    int server_fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (server_fd == -1) {
-        perror("Khong the tao socket");
+/*
+ * Diem khoi dau cua chuong trinh TCP Server - Tuan Anh
+ * Quan ly khoi tao ket noi CSDL, khoi tao socket server, bat tin hieu dung
+ * va giai phong tai nguyen khi ket thuc.
+ */
+
+static tcp_server_t *g_server = NULL;
+
+static void handle_signal(int sig)
+{
+    (void)sig;
+    printf("\nNhan tin hieu dung server, dang dong cac ket noi...\n");
+    if (g_server != NULL) {
+        tcp_server_stop(g_server);
+    }
+}
+
+int main(void)
+{
+    printf("Khoi dong TCP Server...\n");
+
+    /* 1. Dang ky xu ly tin hieu dung SIGINT va SIGTERM */
+    struct sigaction sa;
+    sa.sa_handler = handle_signal;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0;
+    sigaction(SIGINT, &sa, NULL);
+    sigaction(SIGTERM, &sa, NULL);
+
+    /* 2. Mo ket noi co so du lieu SQLite */
+    const char *db_path = DEFAULT_DB_PATH;
+    sqlite3 *db = database_open(db_path);
+    if (!db) {
+        fprintf(stderr, "Loi: Khong the mo co so du lieu tai '%s'.\n", db_path);
+        fprintf(stderr, "Goi y: Hay chay 'make init-db' truoc khi khoi dong server.\n");
         return EXIT_FAILURE;
     }
 
-    /*
-        sockaddr_in: luu ipv4 va socket port
-        sin_family: ho dia chi cua socket
-        sin_port: so port cua server
-        htons: giao thuc mang luu thu tu byte chuan
-            may tinh co the se luu thu tu byte khac
-            can htons de luu chinh xac so port
-        sin_addr.s_addr: luu ipv4 cua server
-        INADDR_ANY: server lang nghe tren tat ca dia chi
-            ipv4 cuc bo
-        htonl: chuyen doi 32-bit xang thu tu byte mang
-    */
-    struct sockaddr_in server_addr =
-    {
-        /* data */
-        0
-    };
-    
-    server_addr.sin_family = AF_INET;
-    server_addr.sin_port = htons(SERVER_PORT);
-    server_addr.sin_addr.s_addr = htonl(INADDR_ANY);
-
-    /*
-        bind: gan socket voi IP va cong SERVER_PORT
-
-    */
-    if (bind(server_fd, (struct sockaddr*)&server_addr, sizeof(server_addr)) == -1) {
-        perror("Khong the bind socket");
-        close(server_fd);
+    /* 3. Khoi tao TCP server tren cong SERVER_PORT */
+    g_server = tcp_server_create(SERVER_PORT, db);
+    if (!g_server) {
+        fprintf(stderr, "Loi: Khong the khoi tao TCP server tren cong %d.\n", SERVER_PORT);
+        database_close(db);
         return EXIT_FAILURE;
     }
 
-    close(server_fd);
+    /* 4. Chay vong lap su kien poll() */
+    int rc = tcp_server_run(g_server);
 
-    return 0;
+    /* 5. Giai phong tai nguyen va dong server an toan */
+    tcp_server_destroy(g_server);
+    g_server = NULL;
+
+    database_close(db);
+    printf("Server da dung va giai phong toan bo tai nguyen thanh cong.\n");
+
+    return (rc == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
