@@ -5,11 +5,16 @@
 #include "room.h"
 #include "exam.h"
 #include "auth.h"
+#include "practice.h"
+#include "question.h"
+#include "session.h"
+#include "rbac.h"
+#include "logger.h"
 #include "tcp_server.h"
 
 #include <cjson/cJSON.h>
 #include <ctype.h>
-#include <openssl/sha.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -88,125 +93,52 @@ static void send_protocol_response(int fd, const char *type, const char *request
 static int get_json_int(cJSON *obj, const char *key, int default_val)
 {
     cJSON *item = cJSON_GetObjectItemCaseSensitive(obj, key);
-    if (cJSON_IsNumber(item)) {
+    if (cJSON_IsNumber(item) && item->valuedouble >= INT_MIN &&
+        item->valuedouble <= INT_MAX && item->valuedouble == (double)item->valueint) {
         return item->valueint;
     }
     return default_val;
 }
 
-/* Xac thuc session token cua request va lay user_id tuong ung */
-static int authenticate_session(sqlite3 *db, cJSON *req, int *out_user_id)
+static int get_json_integer(cJSON *obj, const char *key, int *out_value)
 {
-    if (!db || !req || !out_user_id) return 0;
-
-    cJSON *tok_item = cJSON_GetObjectItemCaseSensitive(req, "session_token");
-    if (!cJSON_IsString(tok_item) || !tok_item->valuestring || !tok_item->valuestring[0]) {
+    cJSON *item = cJSON_GetObjectItemCaseSensitive(obj, key);
+    if (!cJSON_IsNumber(item) || item->valuedouble < INT_MIN ||
+        item->valuedouble > INT_MAX || item->valuedouble != (double)item->valueint) {
         return 0;
     }
-
-    /* Tinh ma bam SHA-256 cua session token */
-    unsigned char digest[SHA256_DIGEST_LENGTH];
-    SHA256((const unsigned char *)tok_item->valuestring, strlen(tok_item->valuestring), digest);
-
-    char hex[SHA256_DIGEST_LENGTH * 2 + 1];
-    for (size_t i = 0; i < SHA256_DIGEST_LENGTH; i++) {
-        snprintf(hex + i * 2, 3, "%02x", digest[i]);
-    }
-
-    /* Kiem tra phien con hieu luc va chua bi thu hoi */
-    sqlite3_stmt *stmt = NULL;
-    const char *sql = "SELECT user_id FROM sessions "
-                      "WHERE token_hash = ? AND revoked_at IS NULL "
-                      "AND datetime(expires_at) > datetime('now');";
-
-    if (sqlite3_prepare_v2(db, sql, -1, &stmt, NULL) != SQLITE_OK) {
-        return 0;
-    }
-
-    sqlite3_bind_text(stmt, 1, hex, -1, SQLITE_TRANSIENT);
-    int ok = 0;
-    if (sqlite3_step(stmt) == SQLITE_ROW) {
-        *out_user_id = sqlite3_column_int(stmt, 0);
-        ok = 1;
-    }
-    sqlite3_finalize(stmt);
-    return ok;
+    *out_value = item->valueint;
+    return 1;
 }
 
-/* Tao token ngau nhien va luu phien dang nhap moi vao CSDL */
+/* Xac thuc phien thong qua module Session dung chung. */
+static int authenticate_session(sqlite3 *db, cJSON *req, int *out_user_id)
+{
+    cJSON *token = cJSON_GetObjectItemCaseSensitive(req, "session_token");
+    return cJSON_IsString(token) && token->valuestring &&
+           session_validate(db, token->valuestring, out_user_id, NULL, 0) == SESSION_SUCCESS;
+}
+
 static char *create_user_session(sqlite3 *db, int user_id)
 {
-    unsigned char rand_bytes[32];
-    FILE *f = fopen("/dev/urandom", "rb");
-    if (f) {
-        if (fread(rand_bytes, 1, sizeof(rand_bytes), f) != sizeof(rand_bytes)) {
-            for (size_t i = 0; i < sizeof(rand_bytes); i++) {
-                rand_bytes[i] = (unsigned char)(rand() % 256);
-            }
-        }
-        fclose(f);
-    } else {
-        for (size_t i = 0; i < sizeof(rand_bytes); i++) {
-            rand_bytes[i] = (unsigned char)(rand() % 256);
-        }
-    }
-
-    char *token = malloc(65);
-    if (!token) return NULL;
-    for (size_t i = 0; i < sizeof(rand_bytes); i++) {
-        snprintf(token + i * 2, 3, "%02x", rand_bytes[i]);
-    }
-
-    unsigned char digest[SHA256_DIGEST_LENGTH];
-    SHA256((const unsigned char *)token, strlen(token), digest);
-    char hex[SHA256_DIGEST_LENGTH * 2 + 1];
-    for (size_t i = 0; i < SHA256_DIGEST_LENGTH; i++) {
-        snprintf(hex + i * 2, 3, "%02x", digest[i]);
-    }
-
-    sqlite3_stmt *stmt = NULL;
-    const char *sql = "INSERT INTO sessions (user_id, token_hash, expires_at) "
-                      "VALUES (?, ?, datetime('now', '+24 hours'));";
-
-    if (sqlite3_prepare_v2(db, sql, -1, &stmt, NULL) != SQLITE_OK) {
-        free(token);
+    char *token = NULL;
+    if (session_create(db, user_id, SESSION_DEFAULT_TTL_SECONDS, &token) != SESSION_SUCCESS) {
         return NULL;
     }
-
-    sqlite3_bind_int(stmt, 1, user_id);
-    sqlite3_bind_text(stmt, 2, hex, -1, SQLITE_TRANSIENT);
-
-    int rc = sqlite3_step(stmt);
-    sqlite3_finalize(stmt);
-
-    if (rc != SQLITE_DONE) {
-        free(token);
-        return NULL;
-    }
-
     return token;
 }
 
-/* Thu hoi session token khi dang xuat */
-static void revoke_user_session(sqlite3 *db, cJSON *req)
+static int revoke_user_session(sqlite3 *db, cJSON *req)
 {
-    cJSON *tok_item = cJSON_GetObjectItemCaseSensitive(req, "session_token");
-    if (!cJSON_IsString(tok_item) || !tok_item->valuestring) return;
+    cJSON *token = cJSON_GetObjectItemCaseSensitive(req, "session_token");
+    if (!cJSON_IsString(token) || !token->valuestring) return SESSION_ERR_INVALID_PARAM;
+    return session_revoke(db, token->valuestring);
+}
 
-    unsigned char digest[SHA256_DIGEST_LENGTH];
-    SHA256((const unsigned char *)tok_item->valuestring, strlen(tok_item->valuestring), digest);
-    char hex[SHA256_DIGEST_LENGTH * 2 + 1];
-    for (size_t i = 0; i < SHA256_DIGEST_LENGTH; i++) {
-        snprintf(hex + i * 2, 3, "%02x", digest[i]);
-    }
-
-    sqlite3_stmt *stmt = NULL;
-    const char *sql = "UPDATE sessions SET revoked_at = CURRENT_TIMESTAMP WHERE token_hash = ?;";
-    if (sqlite3_prepare_v2(db, sql, -1, &stmt, NULL) == SQLITE_OK) {
-        sqlite3_bind_text(stmt, 1, hex, -1, SQLITE_TRANSIENT);
-        sqlite3_step(stmt);
-        sqlite3_finalize(stmt);
-    }
+static const char *request_session_token(cJSON *req)
+{
+    cJSON *token = cJSON_GetObjectItemCaseSensitive(req, "session_token");
+    return cJSON_IsString(token) ? token->valuestring : NULL;
 }
 
 /* Tao data cho EXAM_START_RESULT tuattempt_id va room_id */
@@ -374,18 +306,19 @@ void router_process_message(sqlite3 *db, int client_fd, const char *raw_json, si
 
                     /* Lay role cua nguoi dung */
                     sqlite3_stmt *st = NULL;
-                    const char *role_str = "USER";
+                    char role_str[32] = "USER";
                     if (sqlite3_prepare_v2(db, "SELECT role FROM users WHERE id = ?;", -1, &st, NULL) == SQLITE_OK) {
                         sqlite3_bind_int(st, 1, uid);
                         if (sqlite3_step(st) == SQLITE_ROW) {
                             const unsigned char *r = sqlite3_column_text(st, 0);
-                            if (r) role_str = (const char *)r;
+                            if (r) snprintf(role_str, sizeof(role_str), "%s", (const char *)r);
                         }
                         sqlite3_finalize(st);
                     }
                     cJSON_AddStringToObject(res_data, "role", role_str);
                     cJSON_AddStringToObject(res_data, "session_token", token);
                     free(token);
+                    user_id = uid;
                     success = 1;
                 } else {
                     err_code = "DATABASE_ERROR";
@@ -418,10 +351,14 @@ void router_process_message(sqlite3 *db, int client_fd, const char *raw_json, si
             }
         }
     } else if (strcmp(req_type, REQ_AUTH_LOGOUT) == 0) {
-        revoke_user_session(db, req);
-        res_data = cJSON_CreateObject();
-        cJSON_AddBoolToObject(res_data, "logged_out", 1);
-        success = 1;
+        if (revoke_user_session(db, req) == SESSION_SUCCESS) {
+            res_data = cJSON_CreateObject();
+            cJSON_AddBoolToObject(res_data, "logged_out", 1);
+            success = 1;
+        } else {
+            err_code = "UNAUTHORIZED";
+            err_msg = "Phien dang nhap khong con hieu luc";
+        }
     } else if (strcmp(req_type, REQ_AUTH_PROFILE) == 0) {
         sqlite3_stmt *st = NULL;
         const char *sql_p = "SELECT id, username, role, created_at FROM users WHERE id = ?;";
@@ -633,11 +570,168 @@ void router_process_message(sqlite3 *db, int client_fd, const char *raw_json, si
             cJSON_AddArrayToObject(res_data, "attempts");
             success = 1;
         }
+    } else if (strcmp(req_type, REQ_PRACTICE_START) == 0) {
+        cJSON *topic_item = cJSON_GetObjectItemCaseSensitive(payload, "topic");
+        cJSON *difficulty_item = cJSON_GetObjectItemCaseSensitive(payload, "difficulty");
+        int num_questions = 0;
+        const char *topic = NULL;
+        const char *difficulty = NULL;
+        int filters_valid = 1;
+
+        if (topic_item && !cJSON_IsNull(topic_item)) {
+            if (cJSON_IsString(topic_item)) topic = topic_item->valuestring;
+            else filters_valid = 0;
+        }
+        if (difficulty_item && !cJSON_IsNull(difficulty_item)) {
+            if (cJSON_IsString(difficulty_item)) difficulty = difficulty_item->valuestring;
+            else filters_valid = 0;
+        }
+
+        if (!filters_valid || !get_json_integer(payload, "num_questions", &num_questions) ||
+            num_questions < 1 || num_questions > 50) {
+            err_code = "INVALID_PAYLOAD";
+            err_msg = "Thong tin luyen tap khong hop le";
+        } else {
+            int authorized_user = 0;
+            int auth_rc = rbac_authorize(db, request_session_token(req),
+                                        RBAC_ACTION_PRACTICE_START, &authorized_user);
+            if (auth_rc != RBAC_PERMITTED) {
+                err_code = auth_rc == RBAC_ERR_UNAUTHORIZED ? "UNAUTHORIZED" :
+                           auth_rc == RBAC_ERR_FORBIDDEN ? "FORBIDDEN" : "DATABASE_ERROR";
+                err_msg = "Khong du quyen bat dau luyen tap";
+            } else {
+                char *questions_json = NULL;
+                int rc = practice_start(db, authorized_user, topic, difficulty,
+                                        num_questions, &questions_json);
+                if (rc > 0 && questions_json) {
+                    res_data = cJSON_Parse(questions_json);
+                    if (res_data) {
+                        user_id = authorized_user;
+                        success = 1;
+                    } else {
+                        err_code = "DATABASE_ERROR";
+                        err_msg = "Khong the doc danh sach cau hoi luyen tap";
+                    }
+                } else if (rc == PRACTICE_ERR_NOT_ENOUGH_QUESTIONS) {
+                    err_code = "NOT_ENOUGH_QUESTIONS";
+                    err_msg = "Ngan hang khong du cau hoi theo bo loc";
+                } else {
+                    err_code = rc == PRACTICE_ERR_DATABASE ? "DATABASE_ERROR" : "INVALID_PAYLOAD";
+                    err_msg = "Khong the bat dau luyen tap";
+                }
+                free(questions_json);
+            }
+        }
+    } else if (strcmp(req_type, REQ_PRACTICE_SUBMIT) == 0) {
+        int attempt_id = 0;
+        cJSON *answers = cJSON_GetObjectItemCaseSensitive(payload, "answers");
+        if (!get_json_integer(payload, "attempt_id", &attempt_id) || attempt_id <= 0 ||
+            !cJSON_IsArray(answers)) {
+            err_code = "INVALID_PAYLOAD";
+            err_msg = "Thong tin nop bai luyen tap khong hop le";
+        } else {
+            int authorized_user = 0;
+            int auth_rc = rbac_authorize(db, request_session_token(req),
+                                        RBAC_ACTION_PRACTICE_SUBMIT, &authorized_user);
+            int owner_rc = auth_rc == RBAC_PERMITTED
+                ? rbac_check_attempt_ownership(db, request_session_token(req), attempt_id, NULL)
+                : auth_rc;
+            if (auth_rc != RBAC_PERMITTED || owner_rc != RBAC_PERMITTED) {
+                int rbac_rc = auth_rc != RBAC_PERMITTED ? auth_rc : owner_rc;
+                err_code = rbac_rc == RBAC_ERR_UNAUTHORIZED ? "UNAUTHORIZED" :
+                           rbac_rc == RBAC_ERR_NOT_FOUND ? "ATTEMPT_NOT_FOUND" :
+                           rbac_rc == RBAC_ERR_FORBIDDEN ? "FORBIDDEN" : "DATABASE_ERROR";
+                err_msg = "Khong du quyen nop luot luyen tap nay";
+            } else {
+                char *answers_json = cJSON_PrintUnformatted(answers);
+                char *result_json = NULL;
+                int rc = answers_json
+                    ? practice_submit(db, attempt_id, authorized_user, answers_json, &result_json)
+                    : PRACTICE_ERR_MEMORY;
+                free(answers_json);
+
+                if (rc == PRACTICE_SUCCESS && result_json) {
+                    res_data = cJSON_Parse(result_json);
+                    if (res_data) {
+                        user_id = authorized_user;
+                        success = 1;
+                    } else {
+                        err_code = "DATABASE_ERROR";
+                        err_msg = "Khong the doc ket qua luyen tap";
+                    }
+                } else if (rc == PRACTICE_ERR_ALREADY_DONE) {
+                    err_code = "EXAM_ALREADY_SUBMITTED";
+                    err_msg = "Luot luyen tap da duoc nop";
+                } else if (rc == PRACTICE_ERR_INVALID_ANSWER) {
+                    err_code = "INVALID_ANSWER";
+                    err_msg = "Dap an khong thuoc bo cau hoi luyen tap";
+                } else {
+                    err_code = rc == PRACTICE_ERR_DATABASE ? "DATABASE_ERROR" : "INVALID_PAYLOAD";
+                    err_msg = "Khong the nop bai luyen tap";
+                }
+                free(result_json);
+            }
+        }
+    } else if (strcmp(req_type, REQ_QUESTION_LIST) == 0) {
+        cJSON *topic_item = cJSON_GetObjectItemCaseSensitive(payload, "topic");
+        cJSON *difficulty_item = cJSON_GetObjectItemCaseSensitive(payload, "difficulty");
+        cJSON *limit_item = cJSON_GetObjectItemCaseSensitive(payload, "limit");
+        cJSON *offset_item = cJSON_GetObjectItemCaseSensitive(payload, "offset");
+        const char *topic = NULL;
+        const char *difficulty = NULL;
+        int limit = 20;
+        int offset = 0;
+        int valid = 1;
+
+        if (topic_item && !cJSON_IsNull(topic_item)) {
+            if (cJSON_IsString(topic_item)) topic = topic_item->valuestring;
+            else valid = 0;
+        }
+        if (difficulty_item && !cJSON_IsNull(difficulty_item)) {
+            if (cJSON_IsString(difficulty_item)) difficulty = difficulty_item->valuestring;
+            else valid = 0;
+        }
+        if (limit_item && !get_json_integer(payload, "limit", &limit)) valid = 0;
+        if (offset_item && !get_json_integer(payload, "offset", &offset)) valid = 0;
+
+        if (!valid) {
+            err_code = "INVALID_PAYLOAD";
+            err_msg = "Bo loc cau hoi khong hop le";
+        } else {
+            int authorized_user = 0;
+            int auth_rc = rbac_authorize(db, request_session_token(req),
+                                        RBAC_ACTION_QUESTION_READ_PUBLIC, &authorized_user);
+            if (auth_rc != RBAC_PERMITTED) {
+                err_code = auth_rc == RBAC_ERR_UNAUTHORIZED ? "UNAUTHORIZED" :
+                           auth_rc == RBAC_ERR_FORBIDDEN ? "FORBIDDEN" : "DATABASE_ERROR";
+                err_msg = "Khong du quyen xem cau hoi";
+            } else {
+                char *questions_json = NULL;
+                int rc = question_list(db, topic, difficulty, limit, offset, &questions_json);
+                if (rc == QUESTION_SUCCESS && questions_json) {
+                    res_data = cJSON_Parse(questions_json);
+                    if (res_data) {
+                        user_id = authorized_user;
+                        success = 1;
+                    } else {
+                        err_code = "DATABASE_ERROR";
+                        err_msg = "Khong the doc danh sach cau hoi";
+                    }
+                } else {
+                    err_code = rc == QUESTION_ERR_DATABASE ? "DATABASE_ERROR" : "INVALID_PAYLOAD";
+                    err_msg = "Khong the lay danh sach cau hoi";
+                }
+                free(questions_json);
+            }
+        }
     } else {
         err_code = "UNKNOWN_REQUEST";
         err_msg = "Loai request chua duoc ho tro";
     }
 
+    if (success) {
+        logger_log(db, user_id, req_type);
+    }
     send_protocol_response(client_fd, res_type, rid, success, res_data, err_code, err_msg);
     cJSON_Delete(req);
 }
