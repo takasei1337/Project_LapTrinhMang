@@ -19,6 +19,17 @@ var Api = (function () {
   };
 
   var counter = 0;
+  var sessionToken = null;
+  try { sessionToken = window.sessionStorage.getItem('session_token'); } catch (e) { /* Bo qua neu storage bi chan. */ }
+
+  function storeSessionToken(token) {
+    sessionToken = token || null;
+    try {
+      if (sessionToken) window.sessionStorage.setItem('session_token', sessionToken);
+      else window.sessionStorage.removeItem('session_token');
+    } catch (e) { /* Token van duoc giu trong bo nho cua phien hien tai. */ }
+  }
+
   function nextRequestId() {
     counter += 1;
     return 'req_' + String(counter).padStart(3, '0');
@@ -87,6 +98,9 @@ var Api = (function () {
   // Gui request, tra ve data neu success, nem loi { code, message } neu that bai
   function request(type, payload) {
     var req = { type: type, request_id: nextRequestId(), payload: payload || {} };
+    if (type !== 'AUTH_LOGIN' && type !== 'AUTH_REGISTER' && sessionToken) {
+      req.session_token = sessionToken;
+    }
     var send = config.mode === 'ws' ? sendWs : sendMock;
     return send(req).then(function (res) {
       if (!res || res.request_id !== req.request_id) {
@@ -94,8 +108,11 @@ var Api = (function () {
       }
       if (!res.success) {
         var err = res.error || {};
+        if (err.code === 'UNAUTHORIZED') storeSessionToken(null);
         throw makeError(err.code || 'INTERNAL_ERROR', err.message || 'Có lỗi xảy ra');
       }
+      if (type === 'AUTH_LOGIN') storeSessionToken(res.data && res.data.session_token);
+      if (type === 'AUTH_LOGOUT') storeSessionToken(null);
       return res.data;
     });
   }
@@ -115,6 +132,17 @@ var Api = (function () {
     },
     roomList: function () { return request('ROOM_LIST', {}); },
     roomJoin: function (roomId) { return request('ROOM_JOIN', { room_id: roomId }); },
+
+    // Luyen tap va ngan hang cau hoi (The Anh)
+    practiceStart: function (topic, difficulty, numQuestions) {
+      return request('PRACTICE_START', { topic: topic || null, difficulty: difficulty || null, num_questions: numQuestions });
+    },
+    practiceSubmit: function (attemptId, answers) {
+      return request('PRACTICE_SUBMIT', { attempt_id: attemptId, answers: answers || [] });
+    },
+    questionList: function (topic, difficulty, limit, offset) {
+      return request('QUESTION_LIST', { topic: topic || null, difficulty: difficulty || null, limit: limit || 20, offset: offset || 0 });
+    },
 
     // Bai thi (Cong Minh)
     examStart: function (roomId) { return request('EXAM_START', { room_id: roomId }); },
