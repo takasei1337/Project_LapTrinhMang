@@ -49,10 +49,18 @@ int main(void)
         return EXIT_FAILURE;
     }
 
-    /* 3. Khoi tao TCP server tren cong SERVER_PORT */
-    g_server = tcp_server_create(SERVER_PORT, db);
+    /* 3. Khoi tao TCP server tren cong SERVER_PORT (hoac QUIZ_TCP_PORT) */
+    int port = SERVER_PORT;
+    const char *env_port = getenv("QUIZ_TCP_PORT");
+    if (env_port && *env_port) {
+        int p = atoi(env_port);
+        if (p > 0 && p <= 65535) {
+            port = p;
+        }
+    }
+    g_server = tcp_server_create(port, db);
     if (!g_server) {
-        fprintf(stderr, "Loi: Khong the khoi tao TCP server tren cong %d.\n", SERVER_PORT);
+        fprintf(stderr, "Loi: Khong the khoi tao TCP server tren cong %d.\n", port);
         database_close(db);
         return EXIT_FAILURE;
     }

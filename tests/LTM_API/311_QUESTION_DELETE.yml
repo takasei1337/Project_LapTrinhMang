@@ -1,0 +1,36 @@
+info:
+  name: 311_QUESTION_DELETE
+  type: http
+  seq: 27
+
+http:
+  method: POST
+  url: "{{url}}"
+  body:
+    type: json
+    data: |-
+      {
+        "type": "QUESTION_DELETE",
+        "request_id": "req_qdel",
+        "session_token": "{{admin_token}}",
+        "payload": {
+          "question_id": {{temp_question_id}}
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("ADMIN xoa cau hoi chua su dung thanh cong", function () {
+          expect(res.body.success).to.equal(true);
+          expect(res.body.data.deleted).to.equal(true);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

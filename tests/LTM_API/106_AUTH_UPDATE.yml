@@ -1,0 +1,41 @@
+info:
+  name: 106_AUTH_UPDATE
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{url}}"
+  body:
+    type: json
+    data: |-
+      {
+        "type": "AUTH_UPDATE",
+        "request_id": "req_upd",
+        "session_token": "{{user_token}}",
+        "payload": {
+          "current_password": "{{user_password}}",
+          "new_password": "newpass1234"
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.body?.success) {
+          bru.setEnvVar("user_password", "newpass1234");
+        }
+    - type: tests
+      code: |-
+        test("Doi mat khau (AUTH_UPDATE) thanh cong", function () {
+          expect(res.body.success).to.equal(true);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

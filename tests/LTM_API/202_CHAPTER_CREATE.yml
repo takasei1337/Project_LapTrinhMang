@@ -1,0 +1,36 @@
+info:
+  name: 202_CHAPTER_CREATE
+  type: http
+  seq: 9
+
+http:
+  method: POST
+  url: "{{url}}"
+  body:
+    type: json
+    data: |-
+      {
+        "type": "CHAPTER_CREATE",
+        "request_id": "req_chap1",
+        "session_token": "{{admin_token}}",
+        "payload": { 
+          "subject_id": {{subject_id}}, 
+          "order_index": 1, 
+          "name": "Chuong 1: Socket TCP" 
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.body?.success) 
+          bru.setEnvVar("chapter_id", res.body.data.chapter_id);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

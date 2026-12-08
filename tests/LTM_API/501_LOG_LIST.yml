@@ -1,0 +1,37 @@
+info:
+  name: 501_LOG_LIST
+  type: http
+  seq: 30
+
+http:
+  method: POST
+  url: "{{url}}"
+  body:
+    type: json
+    data: |-
+      {
+        "type": "LOG_LIST",
+        "request_id": "req_log",
+        "session_token": "{{admin_token}}",
+        "payload": {
+          "limit": 20,
+          "offset": 0
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("ADMIN xem nhat ky hoat dong thanh cong", function () {
+          expect(res.body.success).to.equal(true);
+          expect(res.body.data.logs.length).to.be.greaterThan(0);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

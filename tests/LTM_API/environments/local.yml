@@ -1,0 +1,50 @@
+name: local
+variables:
+  - name: url
+    value: http://localhost:8081/api
+  - name: user_token
+    value: 5c6f3163a80f93064cf62944d1811bbf585e956c9b70ec750830924bbfe6152e
+  - name: admin_token
+    value: 62a823c225e7c92530e539cb2c3ca371569a4c2edcf967835afc046798ce7f8f
+  - name: subject_id
+    value:
+      type: number
+      data: "7"
+  - name: chapter_id
+    value:
+      type: number
+      data: "7"
+  - name: lesson_id
+    value:
+      type: number
+      data: "7"
+  - name: topic_id
+    value:
+      type: number
+      data: "7"
+  - name: question_id
+    value:
+      type: number
+      data: "14"
+  - name: attempt_id
+    value:
+      type: number
+      data: "23"
+  - name: admin_username
+    value: the_anh
+  - name: admin_password
+    value: Hna1337@
+  - name: user_username
+    value: bruno_1796702020864
+  - name: user_password
+    value: newpass1234
+  - name: answer_id
+    value:
+      type: number
+      data: "39"
+  - name: run_ts
+    value: "1796702020864"
+  - name: temp_question_id
+    value:
+      type: number
+      data: "15"

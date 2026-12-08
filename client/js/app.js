@@ -4,14 +4,31 @@
  * #/result/<attempt_id>, #/history, #/practice
  */
 (function () {
+  function loadStoredUser() {
+    try {
+      var tok = window.sessionStorage.getItem('session_token');
+      var raw = window.sessionStorage.getItem('auth_user');
+      return (tok && raw) ? JSON.parse(raw) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  function setCurrentUser(u) {
+    state.user = u || null;
+    try {
+      if (state.user) window.sessionStorage.setItem('auth_user', JSON.stringify(state.user));
+      else window.sessionStorage.removeItem('auth_user');
+    } catch (e) { /* Bo qua neu storage bi chan. */ }
+  }
+
   var app = document.getElementById('app');
   var state = {
-    user: null,          // { user_id, username, role }
-    joinedRooms: {},     // room_id -> true (ROOM_LIST chua tra ve trang thai tham gia)
-    exam: null,          // trang thai bai thi dang lam
+    user: loadStoredUser(), // { user_id, username, role }
+    joinedRooms: {},        // room_id -> true (ROOM_LIST chua tra ve trang thai tham gia)
+    exam: null,             // trang thai bai thi dang lam
     timerId: null,
-    roomsTimer: null,    // tu dong tai lai danh sach phong
-    knownRooms: null     // room_id da thay, de bao phong moi
+    roomsTimer: null,       // tu dong tai lai danh sach phong
+    knownRooms: null        // room_id da thay, de bao phong moi
   };
   var ROOMS_REFRESH_MS = 5000;
 
@@ -65,7 +82,7 @@
 
   // Xu ly loi chung: het phien thi quay ve dang nhap
   function handleError(err) {
-    if (err.code === 'UNAUTHORIZED') { state.user = null; go('#/login'); }
+    if (err.code === 'UNAUTHORIZED') { setCurrentUser(null); go('#/login'); }
     toast(err.message || 'Có lỗi xảy ra', 'error');
   }
 
@@ -96,7 +113,7 @@
       var btn = f.querySelector('button');
       btn.disabled = true;
       Api.login(f.username.value.trim(), f.password.value)
-        .then(function (u) { state.user = u; go('#/rooms'); })
+        .then(function (u) { setCurrentUser(u); go('#/rooms'); })
         .catch(function (err) { document.getElementById('err').textContent = err.message; })
         .finally(function () { btn.disabled = false; });
     });
@@ -108,7 +125,7 @@
       '<h2>Đăng ký</h2>' +
       '<form class="form" id="f">' +
       '<label>Tên đăng nhập<input name="username" autocomplete="username" required></label>' +
-      '<label>Mật khẩu<input name="password" type="password" autocomplete="new-password" required minlength="6"></label>' +
+      '<label>Mật khẩu<input name="password" type="password" autocomplete="new-password" required minlength="8"></label>' +
       '<label>Nhập lại mật khẩu<input name="password2" type="password" autocomplete="new-password" required></label>' +
       '<div class="form-error" id="err"></div>' +
       '<button class="btn" type="submit">Tạo tài khoản</button>' +
@@ -265,7 +282,12 @@
   /* ---------- Lam bai thi ---------- */
   function viewExam(roomId) {
     app.innerHTML = '<p class="muted">Đang bắt đầu bài thi...</p>';
-    Api.examStart(roomId).then(function (d) {
+    Api.roomJoin(roomId).catch(function (err) {
+      if (err.code !== 'ALREADY_JOINED') throw err;
+    }).then(function () {
+      state.joinedRooms[roomId] = true;
+      return Api.examStart(roomId);
+    }).then(function (d) {
       state.exam = {
         attemptId: d.attempt_id,
         roomId: d.room_id,
@@ -567,6 +589,8 @@
   function viewRoomResult(roomId) {
     app.innerHTML = '<p class="muted">Đang tải kết quả phòng thi...</p>';
     Api.roomResult(roomId).then(function (d) {
+      var results = d.results || [];
+      var notStarted = d.not_started || [];
 
       app.innerHTML =
         '<div class="stack">' +
@@ -583,8 +607,8 @@
         '<div class="stat"><div class="label">Cao nhất / Thấp nhất</div><div class="value">' + fmtScore(d.highest_score) + ' / ' + fmtScore(d.lowest_score) + '</div></div>' +
         '</div>' +
         '<div class="card"><h3>Kết quả từng thí sinh</h3>' +
-        (d.results.length ? '<table><thead><tr><th>Thí sinh</th><th>Điểm</th><th>Số câu đúng</th><th>Thời gian làm</th><th>Nộp lúc</th><th></th></tr></thead><tbody>' +
-          d.results.map(function (r) {
+        (results.length ? '<table><thead><tr><th>Thí sinh</th><th>Điểm</th><th>Số câu đúng</th><th>Thời gian làm</th><th>Nộp lúc</th><th></th></tr></thead><tbody>' +
+          results.map(function (r) {
             var link = '<a href="#/review/' + r.attempt_id + '">Xem bài</a>';
             return '<tr><td>' + esc(r.username) + '</td><td><b>' + fmtScore(r.score) + '</b></td>' +
               '<td>' + r.correct_count + '/' + r.total_questions + '</td><td>' + fmtDuration(r.duration_seconds) + '</td>' +
@@ -592,17 +616,17 @@
           }).join('') + '</tbody></table>'
           : '<div class="empty">Chưa có thí sinh nào nộp bài.</div>') +
         '</div>' +
-        (d.results.length ? '<div class="card"><h3>Phổ điểm</h3><div class="chart" id="dist"></div></div>' : '') +
-        (d.not_started.length ? '<div class="card"><h3>Chưa thi (' + d.not_started.length + ')</h3><div class="row">' +
-          d.not_started.map(function (u) { return '<span class="chip">' + esc(u.username) + '</span>'; }).join('') + '</div></div>' : '') +
+        (results.length ? '<div class="card"><h3>Phổ điểm</h3><div class="chart" id="dist"></div></div>' : '') +
+        (notStarted.length ? '<div class="card"><h3>Chưa thi (' + notStarted.length + ')</h3><div class="row">' +
+          notStarted.map(function (u) { return '<span class="chip">' + esc(u.username) + '</span>'; }).join('') + '</div></div>' : '') +
         '</div>';
 
-      if (d.results.length) {
+      if (results.length) {
         var bins = [
           { label: '< 5', value: 0 }, { label: '5 – < 6.5', value: 0 },
           { label: '6.5 – < 8', value: 0 }, { label: '8 – 10', value: 0 }
         ];
-        d.results.forEach(function (r) {
+        results.forEach(function (r) {
           var i = r.score < 5 ? 0 : r.score < 6.5 ? 1 : r.score < 8 ? 2 : 3;
           bins[i].value++;
         });
@@ -657,7 +681,7 @@
     Api.logout().catch(function () {}).finally(function () {
       stopTimer();
       stopRoomsTimer();
-      state.user = null; state.exam = null; state.joinedRooms = {}; state.knownRooms = null;
+      setCurrentUser(null); state.exam = null; state.joinedRooms = {}; state.knownRooms = null;
       go('#/login');
     });
   };

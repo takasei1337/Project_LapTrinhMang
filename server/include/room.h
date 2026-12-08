@@ -23,6 +23,12 @@ int room_join(sqlite3 *db,
               int room_id,
               int user_id);
 
+/* Mo phong thi (WAITING -> IN_PROGRESS). Tra ve 0 neu thanh cong. */
+int room_start(sqlite3 *db, int room_id);
+
+/* Ket thuc phong thi (IN_PROGRESS/WAITING -> FINISHED). Tra ve 0 neu thanh cong. */
+int room_finish(sqlite3 *db, int room_id);
+
 /*
  * Lay danh sach phong thi duoi dang JSON.
  * Tra ve chuoi duoc cap phat dong.

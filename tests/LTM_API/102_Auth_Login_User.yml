@@ -1,0 +1,41 @@
+info:
+  name: 102_Auth_Login_User
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{url}}"
+  body:
+    type: json
+    data: |-
+      {
+        "type": "AUTH_LOGIN",
+        "request_id": "req_2",
+        "payload": { 
+          "username": "{{user_username}}", 
+          "password": "{{user_password}}" 
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.body?.success) {
+          bru.setEnvVar("user_token", res.body.data.session_token);
+        }
+    - type: tests
+      code: |-
+        test("Dang nhap USER thanh cong va nhan session_token", function () {
+          expect(res.body.success).to.equal(true);
+          expect(res.body.data.session_token).to.be.a("string");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -1,0 +1,34 @@
+info:
+  name: 601_AUTH_LOGOUT
+  type: http
+  seq: 31
+
+http:
+  method: POST
+  url: "{{url}}"
+  body:
+    type: json
+    data: |-
+      {
+        "type": "AUTH_LOGOUT",
+        "request_id": "req_out",
+        "session_token": "{{user_token}}",
+        "payload": {}
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("Dang xuat USER thanh cong", function () {
+          expect(res.body.success).to.equal(true);
+          expect(res.body.data.logged_out).to.equal(true);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

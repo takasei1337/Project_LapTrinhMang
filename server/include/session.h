@@ -17,6 +17,7 @@
 #define SESSION_ERR_REVOKED         -5  /* Phien dang nhap da bi thu hoi / dang xuat */
 #define SESSION_ERR_MEMORY          -6  /* Loi cap phat bo nho dong */
 #define SESSION_ERR_GENERATE_TOKEN  -7  /* Loi sinh entropy ngau nhien tu he dieu hanh */
+#define SESSION_ERR_IP_MISMATCH     -8  /* Dia chi IP khong khop voi phien dang nhap */
 
 /*
  * Ma trang thai kiem tra tinh toan ven schema Session (Task 07.1.2)
@@ -214,6 +215,27 @@ void session_sha256_hex(const void *data, size_t len, char hex_out[65]);
  * - SESSION_ERR_DATABASE (-2): Gap loi khi truy van SQLite.
  */
 int session_schema_verify(sqlite3 *db);
+
+/* Tao phien dang nhap co gan dia chi IP cua thi sinh. */
+int session_create_with_ip(sqlite3 *db,
+                           int user_id,
+                           int ttl_seconds,
+                           const char *ip_address,
+                           char **out_token);
+
+/* Kiem tra token hop le va doi chieu dia chi IP (neu co). */
+int session_validate_with_ip(sqlite3 *db,
+                             const char *token,
+                             const char *client_ip,
+                             int *out_user_id,
+                             char *out_role,
+                             size_t role_size);
+
+/* Lay dia chi IP da gan voi token phien dang nhap. */
+int session_get_ip(sqlite3 *db,
+                   const char *token,
+                   char *out_ip,
+                   size_t ip_size);
 
 #endif /* SESSION_H */
 

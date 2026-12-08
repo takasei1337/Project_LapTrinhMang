@@ -1,0 +1,35 @@
+info:
+  name: 204_TOPIC_CREATE
+  type: http
+  seq: 11
+
+http:
+  method: POST
+  url: "{{url}}"
+  body:
+    type: json
+    data: |-
+      {
+        "type": "TOPIC_CREATE",
+        "request_id": "req_top1",
+        "session_token": "{{admin_token}}",
+        "payload": { 
+          "lesson_id": {{lesson_id}}, 
+          "name": "poll() va select()" 
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.body?.success) 
+          bru.setEnvVar("topic_id", res.body.data.topic_id);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

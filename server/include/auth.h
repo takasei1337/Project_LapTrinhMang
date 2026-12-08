@@ -20,4 +20,10 @@ int auth_register(sqlite3 *db, const char *username,
 int auth_login(sqlite3 *db, const char *username,
                const char *password);
 
+/* Cap nhat thong tin tai khoan (doi username va/hoac mat khau) */
+int auth_update(sqlite3 *db, int user_id,
+                const char *new_username,
+                const char *current_password,
+                const char *new_password);
+
 #endif

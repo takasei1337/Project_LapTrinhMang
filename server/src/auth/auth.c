@@ -91,21 +91,13 @@ static int is_valid_password(const char *password)
     return 1;
 }
 
-int auth_register(sqlite3 *db, const char *username, const char *password)
+static int hash_password_argon2id(const char *password, char *encoded, size_t encoded_len)
 {
-    /* 1. Kiem tra tham so dau vao */
-    if (db == NULL || !is_valid_username(username) || !is_valid_password(password)) {
-        return AUTH_ERR_INVALID_PARAM;
-    }
-
-    /* 2. Sinh salt ngau nhien an toan tu he dieu hanh */
     uint8_t salt[ARGON2_SALT_LEN];
     if (generate_salt(salt, sizeof(salt)) != 0) {
         return AUTH_ERR_HASH_FAILED;
     }
 
-    /* 3. Bam mat khau bang Argon2id (version 19, format encoded $argon2id$...) */
-    char encoded[ARGON2_ENCODED_LEN];
     int hash_rc = argon2id_hash_encoded(
         ARGON2_T_COST,
         ARGON2_M_COST,
@@ -116,15 +108,31 @@ int auth_register(sqlite3 *db, const char *username, const char *password)
         sizeof(salt),
         ARGON2_HASH_LEN,
         encoded,
-        sizeof(encoded)
+        encoded_len
     );
 
-    /* Xoa salt khoi bo nho sau khi bam xong */
     secure_clean_memory(salt, sizeof(salt));
 
     if (hash_rc != ARGON2_OK) {
-        secure_clean_memory(encoded, sizeof(encoded));
+        secure_clean_memory(encoded, encoded_len);
         return AUTH_ERR_HASH_FAILED;
+    }
+
+    return AUTH_SUCCESS;
+}
+
+int auth_register(sqlite3 *db, const char *username, const char *password)
+{
+    /* 1. Kiem tra tham so dau vao */
+    if (db == NULL || !is_valid_username(username) || !is_valid_password(password)) {
+        return AUTH_ERR_INVALID_PARAM;
+    }
+
+    /* 2-3. Sinh salt va bam mat khau bang Argon2id */
+    char encoded[ARGON2_ENCODED_LEN];
+    int hash_rc = hash_password_argon2id(password, encoded, sizeof(encoded));
+    if (hash_rc != AUTH_SUCCESS) {
+        return hash_rc;
     }
 
     /* 4. Luu tai khoan vao SQLite bang prepared statement */
@@ -245,5 +253,157 @@ int auth_login(sqlite3 *db, const char *username, const char *password)
     }
 
     return AUTH_ERR_HASH_FAILED;
+}
+
+static int verify_user_password_by_id(sqlite3 *db, int user_id, const char *password)
+{
+    const char *sql = "SELECT password_hash FROM users WHERE id = ?;";
+    sqlite3_stmt *stmt = NULL;
+
+    int rc = sqlite3_prepare_v2(db, sql, -1, &stmt, NULL);
+    if (rc != SQLITE_OK || stmt == NULL) {
+        return AUTH_ERR_DATABASE;
+    }
+
+    if (sqlite3_bind_int(stmt, 1, user_id) != SQLITE_OK) {
+        sqlite3_finalize(stmt);
+        return AUTH_ERR_DATABASE;
+    }
+
+    int step_rc = sqlite3_step(stmt);
+    if (step_rc == SQLITE_DONE) {
+        sqlite3_finalize(stmt);
+        return AUTH_ERR_INVALID_CREDENTIALS;
+    }
+    if (step_rc != SQLITE_ROW) {
+        sqlite3_finalize(stmt);
+        return AUTH_ERR_DATABASE;
+    }
+
+    const unsigned char *hash_text = sqlite3_column_text(stmt, 0);
+    int hash_bytes = sqlite3_column_bytes(stmt, 0);
+    if (hash_text == NULL || hash_bytes <= 0 || hash_bytes > 255) {
+        sqlite3_finalize(stmt);
+        return AUTH_ERR_HASH_FAILED;
+    }
+
+    char hash_copy[256];
+    memcpy(hash_copy, hash_text, (size_t)hash_bytes);
+    hash_copy[hash_bytes] = '\0';
+
+    if (sqlite3_finalize(stmt) != SQLITE_OK) {
+        secure_clean_memory(hash_copy, sizeof(hash_copy));
+        return AUTH_ERR_DATABASE;
+    }
+
+    int verify_rc = argon2id_verify(hash_copy, password, strlen(password));
+    secure_clean_memory(hash_copy, sizeof(hash_copy));
+
+    if (verify_rc == ARGON2_OK) {
+        return AUTH_SUCCESS;
+    }
+    if (verify_rc == ARGON2_VERIFY_MISMATCH) {
+        return AUTH_ERR_INVALID_CREDENTIALS;
+    }
+
+    return AUTH_ERR_HASH_FAILED;
+}
+
+int auth_update(sqlite3 *db, int user_id,
+                const char *new_username,
+                const char *current_password,
+                const char *new_password)
+{
+    /* 1. Kiem tra tham so dau vao */
+    if (db == NULL || user_id <= 0) {
+        return AUTH_ERR_INVALID_PARAM;
+    }
+    if (new_username == NULL && new_password == NULL) {
+        return AUTH_ERR_INVALID_PARAM;
+    }
+    if (new_username != NULL && !is_valid_username(new_username)) {
+        return AUTH_ERR_INVALID_PARAM;
+    }
+    if (new_password != NULL &&
+        (!is_valid_password(new_password) || !is_valid_password(current_password))) {
+        return AUTH_ERR_INVALID_PARAM;
+    }
+
+    /* 2. Neu doi mat khau, bat buoc xac minh mat khau hien tai */
+    char encoded[ARGON2_ENCODED_LEN];
+    memset(encoded, 0, sizeof(encoded));
+
+    if (new_password != NULL) {
+        int verify_rc = verify_user_password_by_id(db, user_id, current_password);
+        if (verify_rc != AUTH_SUCCESS) {
+            return verify_rc;
+        }
+
+        int hash_rc = hash_password_argon2id(new_password, encoded, sizeof(encoded));
+        if (hash_rc != AUTH_SUCCESS) {
+            return hash_rc;
+        }
+    }
+
+    /* 3. Cap nhat DB bang prepared statement */
+    const char *sql = NULL;
+    if (new_username != NULL && new_password != NULL) {
+        sql = "UPDATE users SET username = ?, password_hash = ? WHERE id = ?;";
+    } else if (new_username != NULL) {
+        sql = "UPDATE users SET username = ? WHERE id = ?;";
+    } else {
+        sql = "UPDATE users SET password_hash = ? WHERE id = ?;";
+    }
+
+    sqlite3_stmt *stmt = NULL;
+    if (sqlite3_prepare_v2(db, sql, -1, &stmt, NULL) != SQLITE_OK || stmt == NULL) {
+        secure_clean_memory(encoded, sizeof(encoded));
+        return AUTH_ERR_DATABASE;
+    }
+
+    int bind_rc = SQLITE_OK;
+    if (new_username != NULL && new_password != NULL) {
+        bind_rc = sqlite3_bind_text(stmt, 1, new_username, -1, SQLITE_STATIC);
+        if (bind_rc == SQLITE_OK) {
+            bind_rc = sqlite3_bind_text(stmt, 2, encoded, -1, SQLITE_TRANSIENT);
+        }
+        if (bind_rc == SQLITE_OK) {
+            bind_rc = sqlite3_bind_int(stmt, 3, user_id);
+        }
+    } else if (new_username != NULL) {
+        bind_rc = sqlite3_bind_text(stmt, 1, new_username, -1, SQLITE_STATIC);
+        if (bind_rc == SQLITE_OK) {
+            bind_rc = sqlite3_bind_int(stmt, 2, user_id);
+        }
+    } else {
+        bind_rc = sqlite3_bind_text(stmt, 1, encoded, -1, SQLITE_TRANSIENT);
+        if (bind_rc == SQLITE_OK) {
+            bind_rc = sqlite3_bind_int(stmt, 2, user_id);
+        }
+    }
+
+    if (bind_rc != SQLITE_OK) {
+        sqlite3_finalize(stmt);
+        secure_clean_memory(encoded, sizeof(encoded));
+        return AUTH_ERR_DATABASE;
+    }
+
+    int step_rc = sqlite3_step(stmt);
+    int ext_rc = (step_rc != SQLITE_DONE) ? sqlite3_extended_errcode(db) : SQLITE_OK;
+    int fin_rc = sqlite3_finalize(stmt);
+    secure_clean_memory(encoded, sizeof(encoded));
+
+    if (step_rc == SQLITE_DONE && fin_rc == SQLITE_OK) {
+        if (sqlite3_changes(db) == 0) {
+            return AUTH_ERR_INVALID_CREDENTIALS;
+        }
+        return AUTH_SUCCESS;
+    }
+
+    if (ext_rc == SQLITE_CONSTRAINT_UNIQUE) {
+        return AUTH_ERR_USER_EXISTS;
+    }
+
+    return AUTH_ERR_DATABASE;
 }
 

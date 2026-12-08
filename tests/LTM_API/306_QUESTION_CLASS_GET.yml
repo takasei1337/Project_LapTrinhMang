@@ -1,0 +1,36 @@
+info:
+  name: 306_QUESTION_CLASS_GET
+  type: http
+  seq: 22
+
+http:
+  method: POST
+  url: "{{url}}"
+  body:
+    type: json
+    data: |-
+      {
+        "type": "QUESTION_CLASS_GET",
+        "request_id": "req_qcg",
+        "session_token": "{{user_token}}",
+        "payload": {
+          "question_id": {{question_id}}
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("Xem thong tin phan loai cua cau hoi thanh cong", function () {
+          expect(res.body.success).to.equal(true);
+          expect(res.body.data.topic_id).to.equal(Number(bru.getEnvVar("topic_id")));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

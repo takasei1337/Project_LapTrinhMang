@@ -1,0 +1,45 @@
+info:
+  name: 101_Auth_Register_User
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{url}}"
+  body:
+    type: json
+    data: |-
+      {
+        "type": "AUTH_REGISTER",
+        "request_id": "req_1",
+        "payload": {
+          "username": "bruno_{{run_ts}}",
+          "password": "12345678"
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        bru.setEnvVar("run_ts", String(Date.now()));
+    - type: after-response
+      code: |-
+        if (res.body?.success) {
+          const payload = req.getBody().payload;
+          bru.setEnvVar("user_username", payload.username);
+          bru.setEnvVar("user_password", payload.password);
+        }
+    - type: tests
+      code: |-
+        test("Dang ky USER thanh cong", function () {
+          expect(res.body.success).to.equal(true);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -13,8 +13,10 @@
  */
 var Api = (function () {
   var config = {
-    mode: 'mock',                 // 'mock' hoac 'ws'
-    wsUrl: 'ws://localhost:8081', // dia chi gateway, thong nhat lai voi Tuan Anh
+    mode: 'ws',                 // 'mock' hoac 'ws'
+    wsUrl: (window.location && window.location.host && window.location.port !== '3000')
+      ? ((window.location.protocol === 'https:' ? 'wss://' : 'ws://') + window.location.host)
+      : 'ws://localhost:8081',
     timeoutMs: 10000
   };
 

@@ -1,0 +1,50 @@
+info:
+  name: 301_QUESTION_CREATE
+  type: http
+  seq: 17
+
+http:
+  method: POST
+  url: "{{url}}"
+  body:
+    type: json
+    data: |-
+      {
+        "type": "QUESTION_CREATE",
+        "request_id": "req_q1",
+        "session_token": "{{admin_token}}",
+        "payload": {
+          "content": "Ham poll() dung de lam gi? ({{run_ts}})",
+          "topic": "poll() va select()",
+          "difficulty": "MEDIUM",
+          "topic_id": {{topic_id}},
+          "answers": [
+            { "content": "I/O Multiplexing nhieu socket", "is_correct": 1 },
+            { "content": "Ma hoa du lieu", "is_correct": 0 },
+            { "content": "Nen file", "is_correct": 0 },
+            { "content": "Phan giai DNS", "is_correct": 0 }
+          ]
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.body?.success) {
+          bru.setEnvVar("question_id", res.body.data.question_id);
+        }
+    - type: tests
+      code: |-
+        test("Tao cau hoi kem topic_id thanh cong", function () {
+          expect(res.body.success).to.equal(true);
+          expect(res.body.data.question_id).to.be.a("number");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

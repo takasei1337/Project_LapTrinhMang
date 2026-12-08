@@ -1,0 +1,36 @@
+info:
+  name: 302_QUESTION_DETAIL
+  type: http
+  seq: 18
+
+http:
+  method: POST
+  url: "{{url}}"
+  body:
+    type: json
+    data: |-
+      {
+        "type": "QUESTION_DETAIL",
+        "request_id": "req_qd",
+        "session_token": "{{admin_token}}",
+        "payload": {
+          "question_id": {{question_id}}
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("ADMIN xem chi tiet cau hoi co dap an dung", function () {
+          expect(res.body.success).to.equal(true);
+          expect(res.body.data.answers).to.be.an("array");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

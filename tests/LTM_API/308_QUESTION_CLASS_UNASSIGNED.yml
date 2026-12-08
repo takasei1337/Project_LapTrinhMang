@@ -1,0 +1,37 @@
+info:
+  name: 308_QUESTION_CLASS_UNASSIGNED
+  type: http
+  seq: 24
+
+http:
+  method: POST
+  url: "{{url}}"
+  body:
+    type: json
+    data: |-
+      {
+        "type": "QUESTION_CLASS_UNASSIGNED",
+        "request_id": "req_qcun",
+        "session_token": "{{admin_token}}",
+        "payload": {
+          "limit": 20,
+          "offset": 0
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("Lay danh sach cau hoi chua phan loai thanh cong", function () {
+          expect(res.body.success).to.equal(true);
+          expect(res.body.data.questions.length).to.be.greaterThan(0);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

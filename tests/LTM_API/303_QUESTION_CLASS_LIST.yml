@@ -1,0 +1,42 @@
+info:
+  name: 303_QUESTION_CLASS_LIST
+  type: http
+  seq: 19
+
+http:
+  method: POST
+  url: "{{url}}"
+  body:
+    type: json
+    data: |-
+      {
+        "type": "QUESTION_CLASS_LIST",
+        "request_id": "req_qcl",
+        "session_token": "{{user_token}}",
+        "payload": {
+          "subject_id": {{subject_id}},
+          "chapter_id": {{chapter_id}},
+          "lesson_id": {{lesson_id}},
+          "topic_id": {{topic_id}},
+          "difficulty": "MEDIUM",
+          "limit": 20,
+          "offset": 0
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("Loc cau hoi theo cay phan cap thanh cong", function () {
+          expect(res.body.success).to.equal(true);
+          expect(res.body.data.questions.length).to.be.greaterThan(0);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -1,0 +1,50 @@
+info:
+  name: 401_PRACTICE_START
+  type: http
+  seq: 28
+
+http:
+  method: POST
+  url: "{{url}}"
+  body:
+    type: json
+    data: |-
+      {
+        "type": "PRACTICE_START",
+        "request_id": "req_ps",
+        "session_token": "{{user_token}}",
+        "payload": {
+          "subject_id": {{subject_id}},
+          "chapter_id": {{chapter_id}},
+          "lesson_id": {{lesson_id}},
+          "topic_id": {{topic_id}},
+          "difficulty": "MEDIUM",
+          "num_questions": 1
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.body?.success) {
+          bru.setEnvVar("attempt_id", res.body.data.attempt_id);
+          const q = res.body.data.questions?.[0];
+          if (q?.answers?.[0]) {
+            bru.setEnvVar("answer_id", q.answers[0].answer_id);
+          }
+        }
+    - type: tests
+      code: |-
+        test("Bat dau luyen tap theo cay phan cap thanh cong", function () {
+          expect(res.body.success).to.equal(true);
+          expect(res.body.data.questions.length).to.equal(1);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

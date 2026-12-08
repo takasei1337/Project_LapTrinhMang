@@ -163,6 +163,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
     token_hash TEXT NOT NULL UNIQUE,
+    ip_address TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     expires_at TEXT NOT NULL,
     revoked_at TEXT,
@@ -174,3 +175,4 @@ CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
 -- Ghi nhận phiên bản migration nền tảng có sẵn trong schema hiện tại
 INSERT OR IGNORE INTO schema_migrations (version) VALUES ('001_classification');
 INSERT OR IGNORE INTO schema_migrations (version) VALUES ('002_sessions');
+INSERT OR IGNORE INTO schema_migrations (version) VALUES ('003_session_ip');

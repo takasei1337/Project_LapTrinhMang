@@ -1,0 +1,46 @@
+info:
+  name: 310_QUESTION_CREATE_TEMP
+  type: http
+  seq: 26
+
+http:
+  method: POST
+  url: "{{url}}"
+  body:
+    type: json
+    data: |-
+      {
+        "type": "QUESTION_CREATE",
+        "request_id": "req_q_tmp",
+        "session_token": "{{admin_token}}",
+        "payload": {
+          "content": "Cau hoi tam de test xoa ({{run_ts}})",
+          "topic": "Temp",
+          "difficulty": "EASY",
+          "answers": [
+            { "content": "Dung", "is_correct": 1 },
+            { "content": "Sai", "is_correct": 0 }
+          ]
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.body?.success) {
+          bru.setEnvVar("temp_question_id", res.body.data.question_id);
+        }
+    - type: tests
+      code: |-
+        test("Tao cau hoi tam de test xoa thanh cong", function () {
+          expect(res.body.success).to.equal(true);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

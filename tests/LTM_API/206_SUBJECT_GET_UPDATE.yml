@@ -1,0 +1,36 @@
+info:
+  name: 206_SUBJECT_GET_UPDATE
+  type: http
+  seq: 13
+
+http:
+  method: POST
+  url: "{{url}}"
+  body:
+    type: json
+    data: |-
+      {
+        "type": "SUBJECT_UPDATE",
+        "request_id": "req_sub_u",
+        "session_token": "{{admin_token}}",
+        "payload": {
+          "subject_id": {{subject_id}},
+          "name": "Lap trinh mang (Updated {{run_ts}})"
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("Cap nhat mon hoc thanh cong", function () {
+          expect(res.body.success).to.equal(true);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

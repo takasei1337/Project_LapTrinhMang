@@ -1,0 +1,42 @@
+info:
+  name: 402_PRACTICE_SUBMIT
+  type: http
+  seq: 29
+
+http:
+  method: POST
+  url: "{{url}}"
+  body:
+    type: json
+    data: |-
+      {
+        "type": "PRACTICE_SUBMIT",
+        "request_id": "req_psub",
+        "session_token": "{{user_token}}",
+        "payload": {
+          "attempt_id": {{attempt_id}},
+          "answers": [
+            {
+              "question_id": {{question_id}},
+              "answer_id": {{answer_id}}
+            }
+          ]
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("Nop bai luyen tap va cham diem thanh cong", function () {
+          expect(res.body.success).to.equal(true);
+          expect(res.body.data.score).to.be.a("number");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

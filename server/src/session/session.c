@@ -293,10 +293,11 @@ static int session_tx_commit(sqlite3 *db, int caller_has_tx)
  * ============================================================================
  */
 
-int session_create(sqlite3 *db,
-                   int user_id,
-                   int ttl_seconds,
-                   char **out_token)
+int session_create_with_ip(sqlite3 *db,
+                           int user_id,
+                           int ttl_seconds,
+                           const char *ip_address,
+                           char **out_token)
 {
     if (out_token == NULL) {
         return SESSION_ERR_INVALID_PARAM;
@@ -344,7 +345,7 @@ int session_create(sqlite3 *db,
     char token_hash[65];
     compute_sha256_hex(hex_token, token_hash);
 
-    /* 4. Luu token_hash vao bang sessions voi transaction an toan */
+    /* 4. Luu token_hash + ip_address vao bang sessions voi transaction an toan */
     int caller_has_tx = (sqlite3_get_autocommit(db) == 0);
     if (session_tx_begin(db, caller_has_tx) != SQLITE_OK) {
         secure_clean_memory(hex_token, sizeof(hex_token));
@@ -353,8 +354,8 @@ int session_create(sqlite3 *db,
     }
 
     const char *sql_insert =
-        "INSERT INTO sessions (user_id, token_hash, expires_at) "
-        "VALUES (?, ?, datetime('now', '+' || ? || ' seconds'));";
+        "INSERT INTO sessions (user_id, token_hash, ip_address, expires_at) "
+        "VALUES (?, ?, ?, datetime('now', '+' || ? || ' seconds'));";
 
     sqlite3_stmt *stmt = NULL;
     int rc = sqlite3_prepare_v2(db, sql_insert, -1, &stmt, NULL);
@@ -367,7 +368,12 @@ int session_create(sqlite3 *db,
 
     sqlite3_bind_int(stmt, 1, user_id);
     sqlite3_bind_text(stmt, 2, token_hash, -1, SQLITE_TRANSIENT);
-    sqlite3_bind_int(stmt, 3, ttl_seconds);
+    if (ip_address != NULL && ip_address[0] != '\0') {
+        sqlite3_bind_text(stmt, 3, ip_address, -1, SQLITE_TRANSIENT);
+    } else {
+        sqlite3_bind_null(stmt, 3);
+    }
+    sqlite3_bind_int(stmt, 4, ttl_seconds);
 
     int step_rc = sqlite3_step(stmt);
     sqlite3_finalize(stmt);
@@ -398,11 +404,20 @@ int session_create(sqlite3 *db,
     return SESSION_SUCCESS;
 }
 
-int session_validate(sqlite3 *db,
-                     const char *token,
-                     int *out_user_id,
-                     char *out_role,
-                     size_t role_size)
+int session_create(sqlite3 *db,
+                   int user_id,
+                   int ttl_seconds,
+                   char **out_token)
+{
+    return session_create_with_ip(db, user_id, ttl_seconds, NULL, out_token);
+}
+
+int session_validate_with_ip(sqlite3 *db,
+                             const char *token,
+                             const char *client_ip,
+                             int *out_user_id,
+                             char *out_role,
+                             size_t role_size)
 {
     /* Thiet lap trang thai an toan cho cac con tro xuat ngay tu dau */
     if (out_user_id != NULL) {
@@ -420,10 +435,10 @@ int session_validate(sqlite3 *db,
     char token_hash[65];
     compute_sha256_hex(token, token_hash);
 
-    /* 2. Truy van thong tin phien kem trang thai het han va vai tro nguoi dung */
+    /* 2. Truy van thong tin phien kem trang thai het han, IP va vai tro nguoi dung */
     const char *sql =
         "SELECT s.id, s.user_id, s.expires_at, s.revoked_at, u.role, "
-        "       (datetime('now') >= datetime(s.expires_at)) AS is_expired "
+        "       (datetime('now') >= datetime(s.expires_at)) AS is_expired, s.ip_address "
         "FROM sessions s "
         "JOIN users u ON s.user_id = u.id "
         "WHERE s.token_hash = ?;";
@@ -453,6 +468,7 @@ int session_validate(sqlite3 *db,
     int is_revoked = (sqlite3_column_type(stmt, 3) != SQLITE_NULL);
     const char *role_text = (const char *)sqlite3_column_text(stmt, 4);
     int is_expired = sqlite3_column_int(stmt, 5);
+    const char *stored_ip = (const char *)sqlite3_column_text(stmt, 6);
 
     if (is_revoked) {
         sqlite3_finalize(stmt);
@@ -462,6 +478,13 @@ int session_validate(sqlite3 *db,
     if (is_expired) {
         sqlite3_finalize(stmt);
         return SESSION_ERR_EXPIRED;
+    }
+
+    if (stored_ip != NULL && stored_ip[0] != '\0' &&
+        client_ip != NULL && client_ip[0] != '\0' &&
+        strcmp(stored_ip, client_ip) != 0) {
+        sqlite3_finalize(stmt);
+        return SESSION_ERR_IP_MISMATCH;
     }
 
     if (out_user_id != NULL) {
@@ -478,6 +501,49 @@ int session_validate(sqlite3 *db,
 
     sqlite3_finalize(stmt);
     return SESSION_SUCCESS;
+}
+
+int session_validate(sqlite3 *db,
+                     const char *token,
+                     int *out_user_id,
+                     char *out_role,
+                     size_t role_size)
+{
+    return session_validate_with_ip(db, token, NULL, out_user_id, out_role, role_size);
+}
+
+int session_get_ip(sqlite3 *db,
+                   const char *token,
+                   char *out_ip,
+                   size_t ip_size)
+{
+    if (out_ip != NULL && ip_size > 0) {
+        out_ip[0] = '\0';
+    }
+    if (db == NULL || !is_valid_token_format(token) || out_ip == NULL || ip_size == 0) {
+        return SESSION_ERR_INVALID_PARAM;
+    }
+    char token_hash[65];
+    compute_sha256_hex(token, token_hash);
+
+    const char *sql = "SELECT COALESCE(ip_address, '') FROM sessions WHERE token_hash = ?;";
+    sqlite3_stmt *stmt = NULL;
+    if (sqlite3_prepare_v2(db, sql, -1, &stmt, NULL) != SQLITE_OK) {
+        secure_clean_memory(token_hash, sizeof(token_hash));
+        return SESSION_ERR_DATABASE;
+    }
+    sqlite3_bind_text(stmt, 1, token_hash, -1, SQLITE_TRANSIENT);
+    secure_clean_memory(token_hash, sizeof(token_hash));
+
+    int step_rc = sqlite3_step(stmt);
+    if (step_rc == SQLITE_ROW) {
+        const char *ip = (const char *)sqlite3_column_text(stmt, 0);
+        if (ip) snprintf(out_ip, ip_size, "%s", ip);
+        sqlite3_finalize(stmt);
+        return SESSION_SUCCESS;
+    }
+    sqlite3_finalize(stmt);
+    return (step_rc == SQLITE_DONE) ? SESSION_ERR_NOT_FOUND : SESSION_ERR_DATABASE;
 }
 
 int session_revoke(sqlite3 *db, const char *token)

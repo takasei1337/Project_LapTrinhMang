@@ -1,0 +1,41 @@
+info:
+  name: 103_Auth_Login_Admin
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{url}}"
+  body:
+    type: json
+    data: |-
+      {
+        "type": "AUTH_LOGIN",
+        "request_id": "req_3",
+        "payload": {
+          "username": "{{admin_username}}",
+          "password": "{{admin_password}}"
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.body?.success) {
+          bru.setEnvVar("admin_token", res.body.data.session_token);
+        }
+    - type: tests
+      code: |-
+        test("Dang nhap ADMIN thanh cong", function () {
+          expect(res.body.success).to.equal(true);
+          expect(res.body.data.role).to.equal("ADMIN");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

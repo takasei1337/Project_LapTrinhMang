@@ -14,9 +14,9 @@ import sys
 from urllib.parse import unquote
 
 TCP_HOST = "127.0.0.1"
-TCP_PORT = 8080
+TCP_PORT = int(os.environ.get("QUIZ_TCP_PORT", "8080"))
 HTTP_HOST = "127.0.0.1"
-HTTP_PORT = 8081
+HTTP_PORT = int(os.environ.get("QUIZ_HTTP_PORT", "8081"))
 MAX_MESSAGE_SIZE = 1024 * 1024
 WEBSOCKET_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 CLIENT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../client"))
@@ -153,6 +153,8 @@ class GatewayHandler(BaseHTTPRequestHandler):
         self.connection.settimeout(60)
 
         try:
+            client_ip = (self.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+                         or (self.client_address[0] if self.client_address else ""))
             while True:
                 message = self._recv_websocket_message()
                 if message is None:
@@ -160,6 +162,8 @@ class GatewayHandler(BaseHTTPRequestHandler):
                 request = json.loads(message.decode("utf-8"))
                 if not isinstance(request, dict):
                     raise ValueError("Body phai la JSON object")
+                if client_ip and "client_ip" not in request:
+                    request["client_ip"] = client_ip
                 payload = json.dumps(request, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
                 if not 1 <= len(payload) <= MAX_MESSAGE_SIZE:
                     raise ValueError("Request vuot qua gioi han kich thuoc")
@@ -256,6 +260,10 @@ class GatewayHandler(BaseHTTPRequestHandler):
             req_json = json.loads(body)
             if not isinstance(req_json, dict):
                 raise ValueError("Body phai la JSON object")
+            client_ip = (self.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+                         or (self.client_address[0] if self.client_address else ""))
+            if client_ip and "client_ip" not in req_json:
+                req_json["client_ip"] = client_ip
 
             # Chuyen sang UTF-8 bytes
             payload = json.dumps(req_json, ensure_ascii=False, separators=(",", ":")).encode("utf-8")

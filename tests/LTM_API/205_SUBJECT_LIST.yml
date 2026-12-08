@@ -1,0 +1,36 @@
+info:
+  name: 205_SUBJECT_LIST
+  type: http
+  seq: 12
+
+http:
+  method: POST
+  url: "{{url}}"
+  body:
+    type: json
+    data: |-
+      {
+        "type": "SUBJECT_LIST",
+        "request_id": "req_sub_list",
+        "session_token": "{{user_token}}",
+        "payload": {
+          "limit": 20,
+          "offset": 0
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("Lay danh sach mon hoc thanh cong", function () {
+          expect(res.body.success).to.equal(true);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -1,0 +1,36 @@
+info:
+  name: 203_LESSON_CREATE
+  type: http
+  seq: 10
+
+http:
+  method: POST
+  url: "{{url}}"
+  body:
+    type: json
+    data: |-
+      {
+        "type": "LESSON_CREATE",
+        "request_id": "req_les1",
+        "session_token": "{{admin_token}}",
+        "payload": { 
+          "chapter_id": {{chapter_id}}, 
+          "order_index": 1, 
+          "name": "Bai 1: I/O Multiplexing" 
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.body?.success) 
+          bru.setEnvVar("lesson_id", res.body.data.lesson_id);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

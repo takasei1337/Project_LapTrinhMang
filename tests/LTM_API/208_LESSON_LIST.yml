@@ -1,0 +1,37 @@
+info:
+  name: 208_LESSON_LIST
+  type: http
+  seq: 15
+
+http:
+  method: POST
+  url: "{{url}}"
+  body:
+    type: json
+    data: |-
+      {
+        "type": "LESSON_LIST",
+        "request_id": "req_les_l",
+        "session_token": "{{user_token}}",
+        "payload": {
+          "chapter_id": {{chapter_id}},
+          "limit": 20,
+          "offset": 0
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("Lay danh sach bai hoc theo chuong thanh cong", function () {
+          expect(res.body.success).to.equal(true);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -1,0 +1,36 @@
+info:
+  name: 309_QUESTION_CLASS_ASSIGN
+  type: http
+  seq: 25
+
+http:
+  method: POST
+  url: "{{url}}"
+  body:
+    type: json
+    data: |-
+      {
+        "type": "QUESTION_CLASS_ASSIGN",
+        "request_id": "req_qca",
+        "session_token": "{{admin_token}}",
+        "payload": {
+          "question_id": {{question_id}},
+          "topic_id": {{topic_id}}
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("Gan lai chu de cho cau hoi thanh cong", function () {
+          expect(res.body.success).to.equal(true);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

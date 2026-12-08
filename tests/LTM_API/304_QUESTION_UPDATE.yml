@@ -1,0 +1,39 @@
+info:
+  name: 304_QUESTION_UPDATE
+  type: http
+  seq: 20
+
+http:
+  method: POST
+  url: "{{url}}"
+  body:
+    type: json
+    data: |-
+      {
+        "type": "QUESTION_UPDATE",
+        "request_id": "req_qu",
+        "session_token": "{{admin_token}}",
+        "payload": {
+          "question_id": {{question_id}},
+          "content": "Ham poll() dung de lam gi? (Da cap nhat {{run_ts}})",
+          "topic": "poll() va select()",
+          "difficulty": "MEDIUM"
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("ADMIN cap nhat cau hoi thanh cong", function () {
+          expect(res.body.success).to.equal(true);
+          expect(res.body.data.updated).to.equal(true);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

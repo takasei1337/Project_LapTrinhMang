@@ -1,0 +1,43 @@
+info:
+  name: 201_SUBJECT_CREATE
+  type: http
+  seq: 8
+
+http:
+  method: POST
+  url: "{{url}}"
+  body:
+    type: json
+    data: |-
+      {
+        "type": "SUBJECT_CREATE",
+        "request_id": "req_sub1",
+        "session_token": "{{admin_token}}",
+        "payload": { 
+          "code": "IT{{run_ts}}", 
+          "name": "Lap trinh mang {{run_ts}}", 
+          "description": "Mon hoc C Socket" 
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.body?.success) {
+          bru.setEnvVar("subject_id", res.body.data.subject_id);
+        }
+    - type: tests
+      code: |-
+        test("Tao mon hoc thanh cong", function () {
+          expect(res.body.success).to.equal(true);
+          expect(res.body.data.subject_id).to.be.a("number");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

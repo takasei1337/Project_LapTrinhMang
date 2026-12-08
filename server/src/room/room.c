@@ -109,10 +109,12 @@ int room_join(sqlite3 *db,
     }
 
     const unsigned char *status_str = sqlite3_column_text(stmt, 0);
-    int is_waiting = (status_str != NULL && strcmp((const char *)status_str, "WAITING") == 0);
+    int can_join = (status_str != NULL &&
+                    (strcmp((const char *)status_str, "WAITING") == 0 ||
+                     strcmp((const char *)status_str, "IN_PROGRESS") == 0));
     sqlite3_finalize(stmt);
 
-    if (!is_waiting) {
+    if (!can_join) {
         return -3; /* ROOM_NOT_WAITING */
     }
 
@@ -199,4 +201,71 @@ char *room_list(sqlite3 *db)
     cJSON_Delete(arr);
 
     return json_str;
+}
+
+int room_start(sqlite3 *db, int room_id)
+{
+    if (!db || room_id <= 0) {
+        return -1;
+    }
+    sqlite3_stmt *stmt = NULL;
+    const char *sql_check = "SELECT status FROM rooms WHERE id = ?;";
+    if (sqlite3_prepare_v2(db, sql_check, -1, &stmt, NULL) != SQLITE_OK) {
+        return -1;
+    }
+    sqlite3_bind_int(stmt, 1, room_id);
+    int rc = sqlite3_step(stmt);
+    if (rc != SQLITE_ROW) {
+        sqlite3_finalize(stmt);
+        return -2; /* ROOM_NOT_FOUND */
+    }
+    const unsigned char *st = sqlite3_column_text(stmt, 0);
+    int is_waiting = (st != NULL && strcmp((const char *)st, "WAITING") == 0);
+    sqlite3_finalize(stmt);
+    if (!is_waiting) {
+        return -3; /* ROOM_NOT_WAITING */
+    }
+
+    const char *sql_upd =
+        "UPDATE rooms "
+        "SET status = 'IN_PROGRESS', "
+        "    start_time = datetime('now'), "
+        "    end_time = datetime('now', '+' || duration_minutes || ' minutes') "
+        "WHERE id = ?;";
+    if (sqlite3_prepare_v2(db, sql_upd, -1, &stmt, NULL) != SQLITE_OK) {
+        return -1;
+    }
+    sqlite3_bind_int(stmt, 1, room_id);
+    rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+    return (rc == SQLITE_DONE) ? 0 : -1;
+}
+
+int room_finish(sqlite3 *db, int room_id)
+{
+    if (!db || room_id <= 0) {
+        return -1;
+    }
+    sqlite3_stmt *stmt = NULL;
+    const char *sql_check = "SELECT status FROM rooms WHERE id = ?;";
+    if (sqlite3_prepare_v2(db, sql_check, -1, &stmt, NULL) != SQLITE_OK) {
+        return -1;
+    }
+    sqlite3_bind_int(stmt, 1, room_id);
+    int rc = sqlite3_step(stmt);
+    if (rc != SQLITE_ROW) {
+        sqlite3_finalize(stmt);
+        return -2; /* ROOM_NOT_FOUND */
+    }
+    sqlite3_finalize(stmt);
+
+    const char *sql_upd =
+        "UPDATE rooms SET status = 'FINISHED', end_time = datetime('now') WHERE id = ?;";
+    if (sqlite3_prepare_v2(db, sql_upd, -1, &stmt, NULL) != SQLITE_OK) {
+        return -1;
+    }
+    sqlite3_bind_int(stmt, 1, room_id);
+    rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+    return (rc == SQLITE_DONE) ? 0 : -1;
 }
