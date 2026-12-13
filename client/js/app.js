@@ -1,7 +1,8 @@
 /*
  * app.js - Dieu huong va cac man hinh cua giao dien.
  * Dieu huong bang hash: #/login, #/register, #/rooms, #/exam/<room_id>,
- * #/result/<attempt_id>, #/history, #/practice
+ * #/result/<attempt_id>, #/history, #/review/<attempt_id>, #/room-result/<room_id>
+ * Cac man hinh trong pages.js: #/practice, #/profile, #/admin/questions, #/admin/logs
  */
 (function () {
   function loadStoredUser() {
@@ -90,6 +91,8 @@
     document.getElementById('topbar').hidden = !state.user;
     document.getElementById('mock-banner').hidden = Api.config.mode !== 'mock';
     document.getElementById('user-name').textContent = state.user ? state.user.username : '';
+    // Muc menu chi danh cho ADMIN (ngan hang cau hoi, nhat ky)
+    document.querySelectorAll('[data-admin]').forEach(function (a) { a.hidden = !isTeacher(); });
     document.querySelectorAll('[data-nav]').forEach(function (a) {
       a.classList.toggle('active', a.getAttribute('data-nav') === route);
     });
@@ -639,15 +642,12 @@
     });
   }
 
-  /* ---------- Luyen tap ---------- */
-  function viewPractice() {
-    app.innerHTML =
-      '<h2>Luyện tập</h2>' +
-      '<div class="card empty">' +
-      '<p>Chế độ luyện tập dùng <code>PRACTICE_START</code> / <code>PRACTICE_SUBMIT</code> (phần của Thế Anh).</p>' +
-      '<p>Định dạng JSON chưa được đặc tả trong <code>docs/protocol.md</code> nên màn hình này sẽ được làm khi API được chốt.</p>' +
-      '</div>';
-  }
+  /* ---------- Cac man hinh trong pages.js ---------- */
+  // Tien ich chung cho pages.js: luyen tap, ho so, ngan hang cau hoi, nhat ky
+  var pageCtx = {
+    app: app, state: state, esc: esc, toast: toast, confirmBox: confirmBox,
+    go: go, handleError: handleError, isAdmin: isTeacher
+  };
 
   /* ---------- Dieu huong ---------- */
   function router() {
@@ -657,6 +657,7 @@
 
     var parts = (location.hash || '#/login').replace(/^#\//, '').split('/');
     var route = parts[0] || 'login';
+    if (route === 'admin' && parts[1]) route = 'admin/' + parts[1];   // #/admin/questions, #/admin/logs
     var publicRoutes = { login: 1, register: 1 };
 
     if (!state.user && !publicRoutes[route]) { go('#/login'); return; }
@@ -672,8 +673,9 @@
       case 'history': return viewHistory();
       case 'review': return viewReview(Number(parts[1]));
       case 'room-result': return viewRoomResult(Number(parts[1]));
-      case 'practice': return viewPractice();
-      default: go('#/rooms');
+      default:
+        if (window.AppPages && AppPages[route]) return AppPages[route](pageCtx, parts);
+        go('#/rooms');
     }
   }
 

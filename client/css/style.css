@@ -168,3 +168,73 @@ th { color: var(--muted); font-weight: 600; }
 .chip { display: inline-block; padding: 4px 12px; border-radius: 999px; background: #fee2e2; color: #991b1b; font-size: 13px; }
 .chart .bar { fill: var(--primary); }
 .chart .bar-label { fill: var(--text); font-weight: 600; }
+
+/* ===== Man hinh bo sung: luyen tap, ho so, ngan hang cau hoi, nhat ky ===== */
+.nav a[hidden] { display: none; }
+.user-link { color: var(--text); text-decoration: none; padding: 6px 10px; border-radius: 8px; }
+.user-link:hover, .user-link.active { background: #e0e7ff; color: var(--primary-dark); }
+.form select, .form textarea, .inline select, .inline input {
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 15px; font-family: inherit; background: #fff;
+}
+.form select:disabled { background: var(--bg); color: var(--muted); }
+.form textarea { resize: vertical; }
+.hint { font-size: 12px; color: var(--muted); font-weight: 400; }
+.inline { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.filter-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.subtle-box { background: var(--bg); border-radius: 8px; padding: 12px; }
+.modal-wide { max-width: 720px; max-height: 90vh; overflow-y: auto; }
+
+/* Ho so */
+.profile-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); align-items: start; }
+.avatar { width: 56px; height: 56px; border-radius: 50%; background: var(--primary); color: #fff;
+  display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 700; }
+.kv th { width: 45%; }
+.role-admin { background: #fee2e2; color: #991b1b; }
+.role-user { background: #e0e7ff; color: #3730a3; }
+
+/* Do kho */
+.diff-EASY { background: #dcfce7; color: #166534; }
+.diff-MEDIUM { background: #fef3c7; color: #92400e; }
+.diff-HARD { background: #fee2e2; color: #991b1b; }
+
+/* Ngan hang cau hoi */
+.qb-layout { display: grid; grid-template-columns: 330px 1fr; gap: 16px; align-items: start; margin-top: 16px; }
+@media (max-width: 900px) { .qb-layout { grid-template-columns: 1fr; } }
+.container:has(.qb-layout) { max-width: 1280px; }
+.qb-tree { position: sticky; top: 72px; max-height: calc(100vh - 96px); overflow-y: auto; }
+.tree-node { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 14px; }
+.tree-node:hover { background: var(--bg); }
+.tree-node.selected { background: #e0e7ff; color: var(--primary-dark); font-weight: 600; }
+.tree-all { margin-top: 6px; }
+.tree-node.depth-1, .tree-empty.depth-1 { padding-left: 24px; }
+.tree-node.depth-2, .tree-empty.depth-2 { padding-left: 40px; }
+.tree-node.depth-3, .tree-empty.depth-3 { padding-left: 56px; }
+.twisty { width: 14px; color: var(--muted); flex-shrink: 0; }
+.tree-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-count { font-size: 12px; color: var(--muted); background: var(--bg); border-radius: 999px; padding: 0 8px; }
+.tree-actions { display: none; gap: 2px; }
+.tree-node:hover .tree-actions, .tree-node.selected .tree-actions { display: inline-flex; }
+.tree-empty { font-size: 13px; color: var(--muted); padding: 4px 8px; font-style: italic; }
+.icon-btn { border: none; background: transparent; cursor: pointer; padding: 2px 6px; border-radius: 4px; font-size: 13px; color: var(--muted); }
+.icon-btn:hover { background: #e5e7eb; color: var(--text); }
+.icon-btn.danger:hover { background: #fee2e2; color: var(--danger); }
+.icon-btn:disabled { opacity: .3; cursor: not-allowed; }
+.qtable td { vertical-align: top; }
+.qcontent { max-width: 320px; }
+.qpath { font-size: 13px; color: var(--muted); max-width: 220px; }
+.qactions { white-space: nowrap; }
+.qactions .btn { margin: 0 2px 4px 0; }
+.pager { margin-top: 12px; }
+.answer-edit { display: flex; align-items: center; gap: 8px; }
+.answer-edit .key { width: 26px; height: 26px; border-radius: 50%; background: var(--bg); display: inline-flex;
+  align-items: center; justify-content: center; font-weight: 600; flex-shrink: 0; }
+.answer-edit .ans { flex: 1; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 15px; font-family: inherit; }
+.answer-edit input[type=radio] { width: 18px; height: 18px; accent-color: var(--success); }
+
+/* Nhat ky */
+.badge.act-auth { background: #e0e7ff; color: #3730a3; }
+.badge.act-question, .badge.act-subject, .badge.act-chapter, .badge.act-lesson, .badge.act-topic { background: #fef3c7; color: #92400e; }
+.badge.act-practice { background: #dcfce7; color: #166534; }
+.badge.act-room, .badge.act-exam { background: #fce7f3; color: #9d174d; }
+.badge.act-log { background: #f3f4f6; color: #4b5563; }
+a.badge { text-decoration: none; }

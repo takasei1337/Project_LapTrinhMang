@@ -135,9 +135,19 @@ var Api = (function () {
     roomList: function () { return request('ROOM_LIST', {}); },
     roomJoin: function (roomId) { return request('ROOM_JOIN', { room_id: roomId }); },
 
+    profile: function () { return request('AUTH_PROFILE', {}); },
+    changePassword: function (currentPassword, newPassword) {
+      return request('AUTH_UPDATE', { current_password: currentPassword, new_password: newPassword });
+    },
+
     // Luyen tap va ngan hang cau hoi (The Anh)
-    practiceStart: function (topic, difficulty, numQuestions) {
-      return request('PRACTICE_START', { topic: topic || null, difficulty: difficulty || null, num_questions: numQuestions });
+    // filters: { subject_id, chapter_id, lesson_id, topic_id, difficulty } - bo qua truong rong
+    practiceStart: function (filters, numQuestions) {
+      var p = { num_questions: numQuestions };
+      Object.keys(filters || {}).forEach(function (k) {
+        if (filters[k] !== null && filters[k] !== undefined && filters[k] !== '') p[k] = filters[k];
+      });
+      return request('PRACTICE_START', p);
     },
     practiceSubmit: function (attemptId, answers) {
       return request('PRACTICE_SUBMIT', { attempt_id: attemptId, answers: answers || [] });
@@ -145,6 +155,27 @@ var Api = (function () {
     questionList: function (topic, difficulty, limit, offset) {
       return request('QUESTION_LIST', { topic: topic || null, difficulty: difficulty || null, limit: limit || 20, offset: offset || 0 });
     },
+    questionDetail: function (id) { return request('QUESTION_DETAIL', { question_id: id }); },
+    // data: { content, topic, difficulty, topic_id?, answers: [{ content, is_correct }] }
+    questionCreate: function (data) { return request('QUESTION_CREATE', data); },
+    questionUpdate: function (id, data) { return request('QUESTION_UPDATE', Object.assign({ question_id: id }, data)); },
+    questionDelete: function (id) { return request('QUESTION_DELETE', { question_id: id }); },
+
+    // Phan loai cau hoi: Mon hoc -> Chuong -> Bai -> Chu de (The Anh)
+    // level: 'SUBJECT' | 'CHAPTER' | 'LESSON' | 'TOPIC'
+    classList: function (level, payload) { return request(level + '_LIST', Object.assign({ limit: 100, offset: 0 }, payload || {})); },
+    classCreate: function (level, payload) { return request(level + '_CREATE', payload); },
+    classUpdate: function (level, payload) { return request(level + '_UPDATE', payload); },
+    classDelete: function (level, payload) { return request(level + '_DELETE', payload); },
+    // filters: { subject_id, chapter_id, lesson_id, topic_id, difficulty, limit, offset }
+    questionClassList: function (filters) { return request('QUESTION_CLASS_LIST', filters || {}); },
+    questionUnassigned: function (limit, offset) { return request('QUESTION_CLASS_UNASSIGNED', { limit: limit, offset: offset }); },
+    questionAssign: function (questionId, topicId) { return request('QUESTION_CLASS_ASSIGN', { question_id: questionId, topic_id: topicId }); },
+    questionUnassign: function (questionId) { return request('QUESTION_CLASS_UNASSIGN', { question_id: questionId }); },
+
+    // Nhat ky hoat dong - chi ADMIN (The Anh)
+    // filters: { user_id, action, limit, offset }
+    logList: function (filters) { return request('LOG_LIST', filters || {}); },
 
     // Bai thi (Cong Minh)
     examStart: function (roomId) { return request('EXAM_START', { room_id: roomId }); },

@@ -13,9 +13,11 @@
       <a href="#/rooms" data-nav="rooms">Phòng thi</a>
       <a href="#/practice" data-nav="practice">Luyện tập</a>
       <a href="#/history" data-nav="history">Lịch sử</a>
+      <a href="#/admin/questions" data-nav="admin/questions" data-admin hidden>Ngân hàng câu hỏi</a>
+      <a href="#/admin/logs" data-nav="admin/logs" data-admin hidden>Nhật ký</a>
     </nav>
     <div class="user">
-      <span id="user-name"></span>
+      <a href="#/profile" class="user-link" data-nav="profile" title="Hồ sơ cá nhân">👤 <span id="user-name"></span></a>
       <button class="btn btn-ghost btn-sm" id="btn-logout">Đăng xuất</button>
     </div>
   </header>
@@ -28,10 +30,11 @@
 
   <div id="toast" class="toast" hidden></div>
 
-  <!-- Thu tu nap: mock -> api -> chart -> app -->
+  <!-- Thu tu nap: mock -> api -> chart -> pages -> app -->
   <script src="js/mock-server.js"></script>
   <script src="js/api.js"></script>
   <script src="js/chart.js"></script>
+  <script src="js/pages.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
